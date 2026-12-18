@@ -141,7 +141,10 @@ class ExploreController extends GetxController {
     _loadingMoreKeys.add(cacheKey);
     status = RxStatus.loadingMore();
     update();
-    final apiResponse = await animeThemesRepository.loadMore(linksMain?.next);
+    final apiResponse = await themesRepository.searchByAnimeYearSeason(
+        yearValuesMap[yearValue] ?? DateTime.now().year,
+        seasonValuesMap[seasonValue]!.toLowerCase(),
+        after: linksMain?.next);
     if (apiResponse.status) {
       linksMain = LinksMain.fromJson(apiResponse.data['links']);
 

@@ -7,6 +7,20 @@ rootProject.buildDir = '../build'
 
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
+}
+
+// Some plugins (e.g. audio_service) still hardcode compileSdk 33, but their
+// AndroidX dependencies require 34+. Force plugin modules to match the app.
+// Must be registered before evaluationDependsOn, which evaluates projects eagerly.
+subprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin("com.android.library")) {
+            project.android.compileSdk = 36
+        }
+    }
+}
+
+subprojects {
     project.evaluationDependsOn(':app')
 }
 

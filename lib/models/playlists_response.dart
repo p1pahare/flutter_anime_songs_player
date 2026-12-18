@@ -113,12 +113,12 @@ class Meta {
 
   factory Meta.fromJson(Map<String, dynamic> json) {
     return Meta(
-      currentPage: json['current_page'],
-      currentPageUrl: json['current_page_url'],
-      from: json['from'],
-      path: json['path'],
-      perPage: json['per_page'],
-      to: json['to'],
+      currentPage: json['current_page']??0,
+      currentPageUrl: json['current_page_url']??'',
+      from: json['from']??0,
+      path: json['path']??'',
+      perPage: json['per_page']??0,
+      to: json['to']??0,
     );
   }
 

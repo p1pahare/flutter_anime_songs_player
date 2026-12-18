@@ -1,205 +1,92 @@
-import 'dart:convert';
-import 'dart:developer';
-import 'dart:io';
-
 import 'package:anime_themes_player/models/api_response.dart';
-import 'package:anime_themes_player/utilities/values.dart';
+import 'package:anime_themes_player/repositories/graphql_api.dart';
+import 'package:anime_themes_player/repositories/graphql_mappers.dart';
 import 'package:get/get.dart';
 
 class ThemesRepository extends GetConnect {
-  Future<ApiResponse> getMP3VersionOfSong(
-      String malId, String themeId, String videoUrl) async {
-    try {
-      final response = await post(
-          'https://themes.moe/api/themes/$malId/$themeId/audio', videoUrl);
+  static const int pageSize = 15;
+  final GraphQLApi _gql = GraphQLApi.instance;
 
-      if (response.isOk) {
-        String body = response.body;
-        log(body);
-        return ApiResponse.fromJson({
-          "status": true,
-          "message": "MP3 Link fetched successfully",
-          "data": body
-        });
-      } else {
-        String message = response.body ?? 'Something Went Wrong';
-        log(message);
-        return ApiResponse.fromJson({"status": false, "message": message});
-      }
-    } catch (e) {
-      if (e is SocketException) {
-        return ApiResponse(
-            status: false,
-            message:
-                "Network Problem Occurred. Kindly check your internet connection.");
-      } else {
-        return ApiResponse(status: false, message: e.toString());
-      }
+  ApiResponse _fail(GqlResult result) =>
+      ApiResponse(status: false, message: result.error ?? '');
+
+  Future<ApiResponse> getAnimeFromSlug(String slug) => _animeBySlug(slug);
+
+  Future<ApiResponse> loadAnimeCompleteFromSlug(String slug) =>
+      _animeBySlug(slug);
+
+  Future<ApiResponse> _animeBySlug(String slug) async {
+    final result = await _gql.execute(
+      '''
+query AnimeBySlug(\$slug: String!) { anime(slug: \$slug) { $animeSearchFields } }''',
+      variables: {'slug': slug},
+    );
+    if (!result.ok) return _fail(result);
+    final anime = result.data!['anime'];
+    if (anime == null) {
+      return ApiResponse(status: false, message: 'Anime not found');
     }
+    return ApiResponse(
+      status: true,
+      message: 'Anime Data fetched successfully',
+      data: {'anime': animeToLegacy(anime)},
+    );
   }
 
-  Future<ApiResponse> getAnimeFromSlug(String slug) async {
-    try {
-      final response =
-          await get('${Values.baseUrl}/anime/$slug?include=resources,images');
-      String body = response.bodyString ?? 'Something Went Wrong';
-      if (response.isOk) {
-        log(body);
-        return ApiResponse.fromJson({
-          "status": true,
-          "message": "Anime Data fetched successfully",
-          "data": jsonDecode(body)
-        });
-      } else {
-        String message = body;
-        log(message);
-        return ApiResponse.fromJson({"status": false, "message": message});
-      }
-    } catch (e) {
-      if (e is SocketException) {
-        return ApiResponse(
-            status: false,
-            message:
-                "Network Problem Occurred. Kindly check your internet connection.");
-      } else {
-        return ApiResponse(status: false, message: e.toString());
-      }
+  Future<ApiResponse> getAnimesFromMalIds(List<String> malIds) async {
+    final ids = malIds.map(int.tryParse).whereType<int>().toList();
+    if (ids.isEmpty) {
+      return ApiResponse(
+          status: true, message: 'No anime found', data: {'anime': []});
     }
+    final result = await _gql.execute(
+      '''
+query AnimeByMalIds(\$id: [Int!]) {
+  filterAnimeByExternalSite(site: MAL, id: \$id) { $animeSearchFields }
+}''',
+      variables: {'id': ids},
+    );
+    if (!result.ok) return _fail(result);
+    return ApiResponse(
+      status: true,
+      message: 'Anime Data fetched successfully',
+      data: {
+        'anime': (result.data!['filterAnimeByExternalSite'] as List<dynamic>)
+            .map(animeToLegacy)
+            .toList(),
+      },
+    );
   }
 
-  Future<ApiResponse> getResourcesFromMalIds(List<String> malIds) async {
-    String malIdString = '';
-    for (int index = 0; index < malIds.length; index++) {
-      malIdString += malIds[index];
-      if (index != malIds.length - 1) {
-        malIdString += ',';
-      }
-    }
-    try {
-      final response = await get(
-          '${Values.baseUrl}/resource?include=anime&filter[external_id]=$malIdString&filter[site]=MyAnimeList');
-
-      String body = response.bodyString ?? 'Something Went Wrong';
-      if (response.isOk) {
-        log(body);
-        return ApiResponse.fromJson({
-          "status": true,
-          "message": "Anime Data fetched successfully",
-          "data": jsonDecode(body)
-        });
-      } else {
-        String message = body;
-        log(message);
-        return ApiResponse.fromJson({"status": false, "message": message});
-      }
-    } catch (e) {
-      if (e is SocketException) {
-        return ApiResponse(
-            status: false,
-            message:
-                "Network Problem Occurred. Kindly check your internet connection.");
-      } else {
-        return ApiResponse(status: false, message: e.toString());
-      }
-    }
+  /// `links.next` carries the end cursor (null when there are no more pages).
+  Future<ApiResponse> searchByAnimeYearSeason(int year, String season,
+      {String? after}) async {
+    final result = await _gql.execute(
+      '''
+query AnimeBySeason(\$filter: AnimeFilterInput, \$pagination: PaginationInput) {
+  animeConnection(filter: \$filter, sort: [TITLE_ROMAJI], pagination: \$pagination) {
+    pageInfo { hasNextPage endCursor }
+    nodes { $animeSearchFields }
   }
-
-  Future<ApiResponse> getAnimesFromAnimeSlugs(List<String> animeSlugs) async {
-    String animeSlugString = '';
-    for (int index = 0; index < animeSlugs.length; index++) {
-      animeSlugString += animeSlugs[index];
-      if (index != animeSlugs.length - 1) {
-        animeSlugString += ',';
-      }
-    }
-    try {
-      final response = await get(
-          '${Values.baseUrl}/anime?page[size]=15&page[number]=1&fields[anime]=name,slug,year,season,synopsis&fields[animetheme]=type,sequence,slug,id&fields[animethemeentry]=version,episodes,spoiler,nsfw&fields[video]=tags,resolution,nc,subbed,lyrics,uncen,source,overlap,link&fields[image]=facet,link&fields[song]=title&filter[slug]=$animeSlugString&include=images,resources,studios,animethemes.animethemeentries.videos,animethemes.animethemeentries.videos.audio,animethemes.song,animethemes.song.artists');
-
-      String body = response.bodyString ?? 'Something Went Wrong';
-      if (response.isOk) {
-        log(body);
-        return ApiResponse.fromJson({
-          "status": true,
-          "message": "Anime Data fetched successfully",
-          "data": jsonDecode(body)
-        });
-      } else {
-        String message = body;
-        log(message);
-        return ApiResponse.fromJson({"status": false, "message": message});
-      }
-    } catch (e) {
-      if (e is SocketException) {
-        return ApiResponse(
-            status: false,
-            message:
-                "Network Problem Occurred. Kindly check your internet connection.");
-      } else {
-        return ApiResponse(status: false, message: e.toString());
-      }
-    }
-  }
-
-  Future<ApiResponse> searchByAnimeYearSeason(int year, String season) async {
-    try {
-      final response = await get(
-          '${Values.baseUrl}/anime?page[size]=15&page[number]=1&filter[season]=$season&filter[year]=$year&sort=random&include=resources,studios,animethemes.animethemeentries.videos,animethemes.animethemeentries.videos.audio,animethemes.song,images,animethemes.song.artists');
-
-      String body = response.bodyString ?? 'Something Went Wrong';
-
-      if (response.isOk) {
-        log(body);
-        return ApiResponse.fromJson({
-          "status": true,
-          "message": "Anime were retrieved successfully",
-          "data": jsonDecode(body)
-        });
-      } else {
-        String message = body;
-        log(message);
-        return ApiResponse.fromJson({"status": false, "message": message});
-      }
-    } catch (e) {
-      if (e is SocketException) {
-        return ApiResponse(
-            status: false,
-            message:
-                "Network Problem Occurred. Kindly check your internet connection.");
-      } else {
-        return ApiResponse(status: false, message: e.toString());
-      }
-    }
-  }
-
-    Future<ApiResponse> loadAnimeCompleteFromSlug(String slug) async {
-    try {
-      final response = await get(
-          '${Values.baseUrl}/anime/$slug?include=images,resources,studios,animethemes.animethemeentries.videos,animethemes.animethemeentries.videos.audio,animethemes.song,animethemes.song.artists&fields[animetheme]=type,sequence,slug,id');
-      //,animethemeentries.videos.audio
-      String body = response.bodyString ?? 'Something Went Wrong';
-
-      if (response.isOk) {
-        log(body);
-        return ApiResponse.fromJson({
-          "status": true,
-          "message": "Anime were retrieved successfully",
-          "data": jsonDecode(body)
-        });
-      } else {
-        String message = body;
-        log(message);
-        return ApiResponse.fromJson({"status": false, "message": message});
-      }
-    } catch (e) {
-      if (e is SocketException) {
-        return ApiResponse(
-            status: false,
-            message:
-                "Network Problem Occurred. Kindly check your internet connection.");
-      } else {
-        return ApiResponse(status: false, message: e.toString());
-      }
-    }
+}''',
+      variables: {
+        'filter': {'season': season.toUpperCase(), 'year': year},
+        'pagination': {'first': pageSize, if (after != null) 'after': after},
+      },
+    );
+    if (!result.ok) return _fail(result);
+    final connection = result.data!['animeConnection'];
+    final pageInfo = connection['pageInfo'];
+    return ApiResponse(
+      status: true,
+      message: 'Anime were retrieved successfully',
+      data: {
+        'anime':
+            (connection['nodes'] as List<dynamic>).map(animeToLegacy).toList(),
+        'links': {
+          'next': pageInfo['hasNextPage'] == true ? pageInfo['endCursor'] : null
+        },
+      },
+    );
   }
 }

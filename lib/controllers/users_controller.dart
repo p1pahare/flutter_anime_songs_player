@@ -366,8 +366,6 @@ class UsersController extends GetxController {
 
     wait.value = true;
     update();
-    await usersRepo.getCookie();
-    await usersRepo.getToken();
     await usersRepo.loginUser(
       email: savedEmail,
       password: savedPassword,
@@ -393,8 +391,6 @@ class UsersController extends GetxController {
 
   Future register() async {
     wait.value = true;
-    await usersRepo.getCookie();
-    await usersRepo.getToken();
     final response = await usersRepo.registerUser(
       userName: usernameTec.text,
       email: emailTec.text,
@@ -409,8 +405,6 @@ class UsersController extends GetxController {
 
   Future forgotPassword() async {
     wait.value = true;
-    await usersRepo.getCookie();
-    await usersRepo.getToken();
     final response = await usersRepo.forgotPassword(email: emailTec.text);
     wait.value = false;
     toastMessage.value = response.message;
@@ -419,8 +413,6 @@ class UsersController extends GetxController {
 
   Future updateUserDetails() async {
     wait.value = true;
-    await usersRepo.getCookie();
-    await usersRepo.getToken();
     final response = await usersRepo.updateUserProfile(
       name: usernameTec.text,
       email: emailTec.text,
@@ -432,8 +424,6 @@ class UsersController extends GetxController {
 
   Future changePassword() async {
     wait.value = true;
-    await usersRepo.getCookie();
-    await usersRepo.getToken();
     final response = await usersRepo.changePassword(
       currentPassword: oldPasswordTec.text,
       password: passwordTec.text,
@@ -446,8 +436,6 @@ class UsersController extends GetxController {
 
   Future doLogin() async {
     wait.value = true;
-    await usersRepo.getCookie();
-    await usersRepo.getToken();
     await usersRepo.loginUser(
       email: emailTec.text,
       password: passwordTec.text,
@@ -475,8 +463,7 @@ class UsersController extends GetxController {
     wait.value = true;
     await clearSavedLoginCredentials();
     clearAll();
-    await usersRepo.getCookie();
-    await usersRepo.getToken();
+    await usersRepo.logoutUser();
     if (Get.isRegistered<PlaylistsController>()) {
       await Get.find<PlaylistsController>().clearRefreshMetadata();
     }

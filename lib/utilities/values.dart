@@ -5,7 +5,7 @@ import 'package:anime_themes_player/widgets/round_slider_track_shape.dart';
 import 'package:flutter/material.dart';
 
 class Values {
-  static const baseUrl = "https://api.animethemes.moe";
+  static const graphqlUrl = "https://rs.animethemes.moe/graphql";
   static const videoUrl = "https://v.animethemes.moe";
   static const audioUrl = "https://a.animethemes.moe";
   static const siteUrl = "https://animethemes.moe";

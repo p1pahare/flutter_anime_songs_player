@@ -8,7 +8,6 @@ import 'package:anime_themes_player/models/playlist_songs_response.dart';
 import 'package:anime_themes_player/models/playlists_response.dart';
 import 'package:anime_themes_player/repositories/anime_theme_repo.dart';
 import 'package:anime_themes_player/repositories/playlists_repo.dart';
-import 'package:anime_themes_player/utilities/values.dart';
 import 'package:anime_themes_player/views/current_playing.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -20,8 +19,6 @@ class PlaylistsController extends GetxController {
   static const String _playlistTracksCachePrefix = 'cache_playlist_tracks_';
   static const String _playlistTrackDetailsCachePrefix =
       'cache_playlist_track_details_';
-  static const String _playlistTrackInclude =
-      'video.audio,animethemeentry.animetheme.anime.images,animethemeentry.animetheme.song.artists';
   static const Duration _refreshAfter = Duration(hours: 6);
   static const String _favoriteThemeIdsCacheKey = 'favorite_theme_ids';
   AnimeThemeRepository networkCalls = AnimeThemeRepository();
@@ -38,9 +35,6 @@ class PlaylistsController extends GetxController {
   final Map<String, RxList<dynamic>> tracksByPlaylistId = {};
   final Map<String, RxList<PlaylistSongTrack>> trackDetailsByPlaylistId = {};
   final Map<String, RxStatus> trackStatusByPlaylistId = {};
-  final Map<String, String?> trackNextLinkByPlaylistId = {};
-  final Map<String, int> trackPageByPlaylistId = {};
-  final RxSet<String> loadingMoreTrackPlaylistIds = <String>{}.obs;
   final RxSet<String> favoriteThemeIds = <String>{}.obs;
   final RxString playlistSyncProgress = ''.obs;
   final RxSet<String> syncingPlaylistTrackIds = <String>{}.obs;
@@ -126,15 +120,6 @@ class PlaylistsController extends GetxController {
     trackStatusByPlaylistId[playListId.toString()] = status;
   }
 
-  bool hasMoreTracks(Object playListId) {
-    final playlistId = playListId.toString();
-    return trackNextLinkByPlaylistId[playlistId] != null;
-  }
-
-  bool isLoadingMoreTracks(Object playListId) {
-    return loadingMoreTrackPlaylistIds.contains(playListId.toString());
-  }
-
   bool hasFailedPlaylistSync(Object playlistId) {
     return failedPlaylistSyncIds.contains(playlistId.toString());
   }
@@ -197,25 +182,11 @@ class PlaylistsController extends GetxController {
     if (cached == null) return false;
     final tracksResponse = PlaylistTracksData.fromJson(cached);
     tracks.value = tracksResponse.tracks;
-    trackNextLinkByPlaylistId[playListId.toString()] =
-        cached['links']?['next']?.toString();
-    trackPageByPlaylistId[playListId.toString()] =
-        cached['meta']?['current_page'] is int
-            ? cached['meta']['current_page'] as int
-            : 1;
     _setTrackStatus(
         playListId, tracks.isEmpty ? RxStatus.empty() : RxStatus.success());
     tracks.refresh();
     update();
     return tracks.isNotEmpty;
-  }
-
-  bool shouldRefreshTracksFromServer(
-    Object playListId, {
-    bool forceRefresh = false,
-  }) {
-    if (forceRefresh) return true;
-    return _isRefreshDue(_refreshKeyForTracks(playListId));
   }
 
   bool hydrateTrackDetailsFromCache(Object playListId) {
@@ -255,41 +226,18 @@ class PlaylistsController extends GetxController {
   Future<bool> _downloadPlaylistTrackDetails({
     required String playlistId,
   }) async {
-    final firstPageResponse = await playlistsRepo.getPlaylistSongs(
+    final response = await playlistsRepo.getPlaylistSongs(
       playlistId: playlistId,
-      pageSize: 100,
-      pageNumber: 1,
-      include: _playlistTrackInclude,
     );
 
-    if (!firstPageResponse.status ||
-        firstPageResponse.data is! Map<String, dynamic>) {
+    if (!response.status || response.data is! Map<String, dynamic>) {
       return false;
     }
 
-    var page = PlaylistSongsResponse.fromJson(
-      Map<String, dynamic>.from(firstPageResponse.data),
+    final page = PlaylistSongsResponse.fromJson(
+      Map<String, dynamic>.from(response.data),
     );
     await _cachePlaylistTrackDetails(playlistId, page.tracks);
-
-    String? nextUrl = page.links.next;
-    while (nextUrl != null) {
-      final pageResponse = await playlistsRepo.getPlaylistSongsByUrl(
-        nextUrl,
-        include: _playlistTrackInclude,
-      );
-
-      if (!pageResponse.status || pageResponse.data is! Map<String, dynamic>) {
-        return false;
-      }
-
-      page = PlaylistSongsResponse.fromJson(
-        Map<String, dynamic>.from(pageResponse.data),
-      );
-      await _cachePlaylistTrackDetails(playlistId, page.tracks);
-      nextUrl = page.links.next;
-    }
-
     return true;
   }
 
@@ -336,8 +284,6 @@ class PlaylistsController extends GetxController {
       tracksByPlaylistId.remove(playlistId);
       trackDetailsByPlaylistId.remove(playlistId);
       trackStatusByPlaylistId.remove(playlistId);
-      trackNextLinkByPlaylistId.remove(playlistId);
-      trackPageByPlaylistId.remove(playlistId);
       playlistList.refresh();
       statusPlaylist =
           playlistList.isEmpty ? RxStatus.empty() : RxStatus.success();
@@ -355,41 +301,19 @@ class PlaylistsController extends GetxController {
     toastMessage.value = "";
     update();
 
-    final checkResponse = await playlistsRepo.checkTrackOnPlaylist(
+    final checkResponse = await playlistsRepo.isTrackInPlaylist(
+      playlistId: playlistId,
       videoId: videoId,
     );
-    if (checkResponse.status) {
-      final data = checkResponse.data;
-      if (data is Map<String, dynamic>) {
-        final rawPlaylists = data['playlists'];
-        if (rawPlaylists is List) {
-          final selectedPlaylist = rawPlaylists.cast<dynamic>().firstWhere(
-                (playlist) =>
-                    playlist is Map && playlist['id']?.toString() == playlistId,
-                orElse: () => null,
-              );
-          final tracksCount = int.tryParse(
-                selectedPlaylist is Map
-                    ? selectedPlaylist['tracks_count']?.toString() ?? '0'
-                    : '0',
-              ) ??
-              0;
-          final tracks =
-              selectedPlaylist is Map ? selectedPlaylist['tracks'] : null;
-          final hasTrackList = tracks is List && tracks.isNotEmpty;
-          final alreadyInPlaylist = tracksCount > 0 || hasTrackList;
-          if (alreadyInPlaylist) {
-            wait.value = false;
-            toastMessage.value = 'Theme already exists in this playlist.';
-            update();
-            return ApiResponse(
-              status: false,
-              message: toastMessage.value,
-              data: checkResponse.data,
-            );
-          }
-        }
-      }
+    if (checkResponse.status && checkResponse.data == true) {
+      wait.value = false;
+      toastMessage.value = 'Theme already exists in this playlist.';
+      update();
+      return ApiResponse(
+        status: false,
+        message: toastMessage.value,
+        data: checkResponse.data,
+      );
     }
 
     final apiResponse = await playlistsRepo.addTrackToPlaylist(
@@ -405,8 +329,6 @@ class PlaylistsController extends GetxController {
       tracksByPlaylistId.remove(playlistId);
       trackDetailsByPlaylistId.remove(playlistId);
       trackStatusByPlaylistId.remove(playlistId);
-      trackNextLinkByPlaylistId.remove(playlistId);
-      trackPageByPlaylistId.remove(playlistId);
     }
     update();
     return apiResponse;
@@ -524,45 +446,10 @@ class PlaylistsController extends GetxController {
     }
   }
 
-  Future<PlaylistSongsResponse?> getPlaylistSongsResponse({
-    required String playlistId,
-    int pageSize = 100,
-    int pageNumber = 1,
-  }) async {
-    final response = await playlistsRepo.getPlaylistSongs(
-      playlistId: playlistId,
-      pageSize: pageSize,
-      pageNumber: pageNumber,
-    );
-    if (!response.status || response.data is! Map<String, dynamic>) {
-      return null;
-    }
-
-    final playlistSongsResponse = PlaylistSongsResponse.fromJson(
-        Map<String, dynamic>.from(response.data));
-    log('getPlaylistSongsResponse: ${playlistSongsResponse.toJson()}');
-    return playlistSongsResponse;
-  }
-
   Future<List<String>> _fetchAllPlaylistTrackIds(String playlistId) async {
-    final trackIds = <String>[];
-    String? nextUrl =
-        '${Values.baseUrl}/playlist/$playlistId/track?page[size]=100&page[number]=1';
-
-    while (nextUrl != null) {
-      final pageResponse = await playlistsRepo.getPlaylistSongsByUrl(nextUrl);
-      if (!pageResponse.status || pageResponse.data is! Map<String, dynamic>) {
-        break;
-      }
-
-      final page = PlaylistSongsResponse.fromJson(
-        Map<String, dynamic>.from(pageResponse.data),
-      );
-      trackIds.addAll(page.tracks.map((track) => track.id));
-      nextUrl = page.links.next;
-    }
-
-    return trackIds;
+    final response = await playlistsRepo.getPlaylistTrackIds(playlistId);
+    if (!response.status) return [];
+    return List<String>.from(response.data as List);
   }
 
   Future<void> syncPlaylistTrackDetails({
@@ -708,9 +595,15 @@ class PlaylistsController extends GetxController {
   Future<void> fetchTracks(playListId, {bool forceRefresh = false}) async {
     final tracks = tracksFor(playListId);
     final hasCachedTracks = hydrateTracksFromCache(playListId);
-    if (hasCachedTracks &&
-        !shouldRefreshTracksFromServer(playListId, forceRefresh: forceRefresh)) {
-      return;
+    if (hasCachedTracks && !forceRefresh) {
+      final countResponse =
+          await playlistsRepo.getPlaylistTracksCount(playListId.toString());
+      if (!countResponse.status || countResponse.data == tracks.length) {
+        if (countResponse.status) {
+          await _writeRefreshTimestamp(_refreshKeyForTracks(playListId));
+        }
+        return;
+      }
     }
     final currentStatus = statusForTracks(playListId);
     if (!forceRefresh &&
@@ -737,9 +630,6 @@ class PlaylistsController extends GetxController {
     }
 
     if (apiResponse.status) {
-      trackPageByPlaylistId[playListId.toString()] = 1;
-      trackNextLinkByPlaylistId[playListId.toString()] =
-          apiResponse.data?['links']?['next']?.toString();
       if (tracks.isEmpty) {
         tracks.refresh();
         _setTrackStatus(playListId, RxStatus.empty());
@@ -762,50 +652,6 @@ class PlaylistsController extends GetxController {
       statusTracks = statusForTracks(playListId);
       update();
     }
-  }
-
-  Future<ApiResponse> fetchMoreTracks({required String playlistId}) async {
-    final tracks = tracksFor(playlistId);
-    final nextLink = trackNextLinkByPlaylistId[playlistId];
-    if (nextLink == null) {
-      return ApiResponse(
-        status: false,
-        message: 'No more tracks',
-        data: false,
-      );
-    }
-
-    loadingMoreTrackPlaylistIds.add(playlistId);
-    update();
-
-    final currentPage = trackPageByPlaylistId[playlistId] ?? 1;
-    final apiResponse = await playlistsRepo.getPlaylistData(
-      playlistId: playlistId,
-      pageNumber: currentPage + 1,
-    );
-
-    if (apiResponse.status) {
-      final tracksResponse = PlaylistTracksData.fromJson(apiResponse.data);
-      tracks.addAll(tracksResponse.tracks);
-      tracks.refresh();
-      trackPageByPlaylistId[playlistId] = currentPage + 1;
-      trackNextLinkByPlaylistId[playlistId] =
-          apiResponse.data?['links']?['next']?.toString();
-      await box.write(_tracksCacheKey(playlistId), {
-        'tracks':
-            tracks.map((track) => (track as PlaylistTrack).toJson()).toList(),
-        'links': apiResponse.data['links'],
-        'meta': apiResponse.data['meta'],
-      });
-      await _writeRefreshTimestamp(_refreshKeyForTracks(playlistId));
-    } else {
-      toastMessage.value = apiResponse.message;
-    }
-
-    loadingMoreTrackPlaylistIds.remove(playlistId);
-    update();
-
-    return apiResponse;
   }
 
   @override

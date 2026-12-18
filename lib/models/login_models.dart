@@ -47,8 +47,8 @@ class User {
         id: json["id"] ?? 0,
         name: json["name"] ?? '',
         email: json["email"] ?? '',
-        emailVerifiedAt: json["email_verified_at"] != null ? DateTime.tryParse(json["email_verified_at"]) : null,
-        twoFactorConfirmedAt: json["two_factor_confirmed_at"],
+        emailVerifiedAt: DateTime.tryParse((json["emailVerifiedAt"] ?? json["email_verified_at"] ?? '').toString()),
+        twoFactorConfirmedAt: json["twoFactorConfirmedAt"] ?? json["two_factor_confirmed_at"],
         permissions: List<dynamic>.from(json["permissions"] ?? []),
         roles: List<Role>.from((json["roles"] ?? []).map((x) => Role.fromJson(x))),
     );

@@ -3,8 +3,6 @@ import 'dart:developer';
 import 'package:anime_themes_player/models/anime.dart';
 import 'package:anime_themes_player/models/animethemes.dart';
 import 'package:anime_themes_player/models/api_response.dart';
-import 'package:anime_themes_player/models/linksmain.dart';
-import 'package:anime_themes_player/models/resources.dart';
 import 'package:anime_themes_player/models/themesmalani.dart';
 import 'package:anime_themes_player/repositories/anime_theme_repo.dart';
 import 'package:anime_themes_player/repositories/themes_repo.dart';
@@ -20,7 +18,10 @@ class SearchController extends GetxController {
   final TextEditingController search = TextEditingController();
   int searchByValue = 0;
   bool loadingSong = false;
-  LinksMain? linksMain;
+  final Set<String> _pendingMalIds = {};
+  int _searchPage = 1;
+  bool _hasNextPage = false;
+  String _activeQuery = '';
   RxList<dynamic> listings = RxList.empty();
   RxStatus status = RxStatus.success();
   RxStatus detailStatus = RxStatus.success();
@@ -65,75 +66,79 @@ class SearchController extends GetxController {
   initalizeLoadingStatus() {}
 
   Future fetchMoreEntries() async {
-    log(linksMain?.toJson().toString() ?? '');
-    if (linksMain == null || linksMain?.next == null) return;
+    if (searchByValue < 2) {
+      if (!_hasNextPage) return;
+      await _fetchMoreSearchPage();
+      return;
+    }
+    if (_pendingMalIds.isEmpty) return;
     status = RxStatus.loadingMore();
     update();
-    final apiResponse = await animeThemesRepository.loadMore(linksMain?.next);
+    await _loadNextMalBatch();
+    status = RxStatus.success();
+    update();
+  }
+
+  Future _fetchMoreSearchPage() async {
+    status = RxStatus.loadingMore();
+    update();
+    final nextPage = _searchPage + 1;
+    final apiResponse = searchByValue == 0
+        ? await animeThemesRepository.searchAnimeMain(_activeQuery,
+            page: nextPage)
+        : await animeThemesRepository.searchAnimethemesMain(_activeQuery,
+            page: nextPage);
     if (apiResponse.status) {
-      linksMain = LinksMain.fromJson(apiResponse.data['links']);
-
-      if (apiResponse.data['anime'] != null) {
+      _searchPage = nextPage;
+      _hasNextPage = apiResponse.data['hasNext'] == true;
+      if (searchByValue == 0) {
         listings.addAll((apiResponse.data['anime'] as List<dynamic>)
-            .map((e) => Anime.fromJson(e))
-            .toList());
-      }
-      if (apiResponse.data['animethemes'] != null) {
+            .map((e) => Anime.fromJson(e)));
+      } else {
         listings.addAll((apiResponse.data['animethemes'] as List<dynamic>)
-            .map((e) => Animethemes.fromJson(e))
-            .toList());
-      }
-      if (apiResponse.data['resources'] != null) {
-        final List<Resources> resorcesMain =
-            (apiResponse.data['resources'] as List<dynamic>)
-                .map<Resources>((e) => Resources.fromJson(e))
-                .toList();
-
-        final ApiResponse apiResponse2 =
-            await themesRepository.getAnimesFromAnimeSlugs(resorcesMain
-                .where((element) => element.anime.isNotEmpty)
-                .map<String>((e) => e.anime[0].slug)
-                .toList());
-
-        if (apiResponse2.status) {
-          listings.addAll((apiResponse2.data['anime'] as List<dynamic>)
-              .map<Anime>((e) => Anime.fromJson(e))
-              .toList());
-        }
+            .map((e) => Animethemes.fromJson(e)));
       }
       listings.refresh();
       status = RxStatus.success();
-      update();
     } else {
       status = RxStatus.error(Values.loadMoreFailed);
-      update();
     }
+    update();
   }
 
   Future fetchAnimeLists() async {
     status = RxStatus.loadingMore();
+    _pendingMalIds
+      ..clear()
+      ..addAll(animeList.map<String>((e) => "${e.malID}").toSet());
+    await _loadNextMalBatch();
+    status = RxStatus.success();
+  }
 
-    final List<Anime?> animeMain = await animesFromMalIds(
-        animeList.map<String>((e) => "${e.malID}").toSet().toList());
+  Future _loadNextMalBatch() async {
+    final batch = _pendingMalIds.take(ThemesRepository.pageSize).toList();
+    _pendingMalIds.removeAll(batch);
+    final List<Anime?> animeMain = await animesFromMalIds(batch);
     if (animeMain.isNotEmpty) {
       listings.addAll(animeMain);
       listings.refresh();
       update();
     }
-
-    status = RxStatus.success();
   }
 
   searchListings() async {
     listings.clear();
     status = RxStatus.loading();
     currentIndex = -1;
+    _searchPage = 1;
+    _hasNextPage = false;
+    _activeQuery = search.text;
     ApiResponse apiResponse;
     switch (searchByValue) {
       case 0:
         apiResponse = await animeThemesRepository.searchAnimeMain(search.text);
         if (apiResponse.status) {
-          linksMain = LinksMain.fromJson(apiResponse.data['links']);
+          _hasNextPage = apiResponse.data['hasNext'] == true;
           listings.addAll((apiResponse.data['anime'] as List<dynamic>)
               .map((e) => Anime.fromJson(e))
               .toList());
@@ -144,7 +149,7 @@ class SearchController extends GetxController {
         apiResponse =
             await animeThemesRepository.searchAnimethemesMain(search.text);
         if (apiResponse.status) {
-          linksMain = LinksMain.fromJson(apiResponse.data['links']);
+          _hasNextPage = apiResponse.data['hasNext'] == true;
           listings.addAll((apiResponse.data['animethemes'] as List<dynamic>)
               .map((e) => Animethemes.fromJson(e))
               .toList());
@@ -197,26 +202,12 @@ class SearchController extends GetxController {
   }
 
   Future<List<Anime?>> animesFromMalIds(List<String> malIds) async {
-    final ApiResponse apiResponse1 =
-        await themesRepository.getResourcesFromMalIds(malIds);
-    if (apiResponse1.status) {
-      linksMain = LinksMain.fromJson(apiResponse1.data['links']);
-      final List<Resources> resorcesMain =
-          (apiResponse1.data['resources'] as List<dynamic>)
-              .map<Resources>((e) => Resources.fromJson(e))
-              .toList();
-
-      final ApiResponse apiResponse2 =
-          await themesRepository.getAnimesFromAnimeSlugs(resorcesMain
-              .where((element) => element.anime.isNotEmpty)
-              .map<String>((e) => e.anime[0].slug)
-              .toList());
-
-      if (apiResponse2.status) {
-        return (apiResponse2.data['anime'] as List<dynamic>)
-            .map<Anime>((e) => Anime.fromJson(e))
-            .toList();
-      }
+    final ApiResponse apiResponse =
+        await themesRepository.getAnimesFromMalIds(malIds);
+    if (apiResponse.status) {
+      return (apiResponse.data['anime'] as List<dynamic>)
+          .map<Anime>((e) => Anime.fromJson(e))
+          .toList();
     }
     return [];
   }

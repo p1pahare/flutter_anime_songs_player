@@ -1,89 +1,11 @@
-import 'dart:developer';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 
 import 'package:anime_themes_player/models/api_response.dart';
-import 'package:anime_themes_player/utilities/values.dart';
+import 'package:anime_themes_player/repositories/graphql_api.dart';
 import 'package:get/get.dart';
-import 'package:get_storage/get_storage.dart';
 
 class UsersRepo extends GetConnect {
-  final box = GetStorage();
-  String _currentToken = "";
-  String get currentToken => _currentToken;
-
-  set currentToken(String value) {
-    if (value.isNotEmpty) {
-      _currentToken = value;
-      box.write("LOGIN_TOKEN", value);
-    }
-  }
-
-  UsersRepo() {
-    currentToken = box.read("LOGIN_TOKEN") ?? "";
-  }
-  final headerCommon = {
-    'Origin': Values.siteUrl,
-    'Referer': ' ${Values.siteUrl}/',
-    'X-Requested-With': 'XMLHttpRequest',
-  };
-  Future saveCookies(Response response) async {
-    final cookies = response.headers?['set-cookie'];
-    if (cookies != null) {
-      String roastedCookie = "";
-      final cookieParts = cookies.split(',');
-      for (int save = 1; save <= cookieParts.length; save++) {
-        roastedCookie += cookieParts[save - 1].split(';').first;
-        if (save != cookieParts.length) {
-          roastedCookie += ';';
-        }
-      }
-      await box.write('cookies', roastedCookie);
-      log(roastedCookie);
-    }
-  }
-
-  String? getStoredCookies() {
-    return box.read('cookies');
-  }
-
-  Future<void> getCookie() async {
-    Response response = await get('${Values.baseUrl}/', headers: headerCommon);
-    response = await get('${Values.baseUrl}/', headers: headerCommon);
-    saveCookies(response);
-  }
-
-  String extractCSRFFromCookies(String? cookies) {
-    final packetBroken = cookies?.split(';') ?? [];
-    for (String x in packetBroken) {
-      final cookieBroken = x.split('=');
-      if (cookieBroken.length == 2 && cookieBroken[0] == "XSRF-TOKEN") {
-        return Uri.decodeFull(cookieBroken[1]);
-      }
-    }
-    return '';
-  }
-
-  Future<void> getToken() async {
-    String? cookies = getStoredCookies();
-    final response = await get(
-      '${Values.baseUrl}/sanctum/csrf-cookie',
-      headers: {
-        if (cookies != null) 'Cookie': cookies,
-        ...headerCommon,
-        "X-XSRF-TOKEN": extractCSRFFromCookies(cookies)
-      },
-    );
-
-    if (response.isOk) {
-      await saveCookies(response);
-      currentToken = extractCSRFFromCookies(getStoredCookies());
-      log('Second Response: ${response.body} $currentToken');
-    } else {
-      log('Failed: ${response.statusText}');
-    }
-  }
-
   /// Return a Gravatar URL for the given [email]. If [email] is null/empty,
   /// returns a generic Gravatar URL with default avatar.
   String gravatarUrlFromEmail(String? email, {int size = 256}) {
@@ -96,47 +18,28 @@ class UsersRepo extends GetConnect {
     return 'https://www.gravatar.com/avatar/$digest?s=$size&d=identicon';
   }
 
+  final _gql = GraphQLApi.instance;
+
+  ApiResponse _toApiResponse(GqlResult result, String successMessage) {
+    return ApiResponse(
+      status: result.ok,
+      message: result.ok ? successMessage : (result.error ?? ''),
+      data: result.data,
+    );
+  }
+
   Future<ApiResponse> loginUser({
     required String email,
     required String password,
     required bool remember,
   }) async {
-    String? cookies = getStoredCookies();
-    final response = await post(
-      '${Values.baseUrl}/auth/login',
-      '{"email":"$email","password":"$password","remember":$remember}',
-      headers: {
-        if (cookies != null) 'Cookie': cookies,
-        ...headerCommon,
-        "X-XSRF-TOKEN": currentToken,
-        'Accept': 'application/json, text/plain, */*',
-        'Accept-Language': 'en-US,en;q=0.5',
-        'Accept-Encoding': 'gzip, deflate, br, zstd',
-        'Content-Type': 'application/json',
-        'Connection': 'keep-alive',
-        'Sec-Fetch-Dest': 'empty',
-        'Sec-Fetch-Mode': 'cors',
-        'Sec-Fetch-Site': 'same-site',
-        'TE': 'trailers'
+    final result = await _gql.execute(
+      r'''mutation Login($input: LoginInput!) { login(input: $input) { id } }''',
+      variables: {
+        'input': {'email': email, 'password': password}
       },
     );
-
-    if (response.isOk) {
-      saveCookies(response);
-      log('Third Response: ${response.body}');
-      return ApiResponse(
-        status: true,
-        message: response.body?['message'] ?? response.statusText ?? "",
-        data: response.body,
-      );
-    } else {
-      log('Failed: ${response.bodyString} $currentToken ${extractCSRFFromCookies(cookies)}');
-      return ApiResponse(
-        status: false,
-        message: response.body?['message'] ?? response.statusText ?? "",
-        data: response.body,
-      );
-    }
+    return _toApiResponse(result, 'Logged in successfully');
   }
 
   Future<ApiResponse> registerUser({
@@ -146,83 +49,29 @@ class UsersRepo extends GetConnect {
     required String cPassword,
     required bool terms,
   }) async {
-    String? cookies = getStoredCookies();
-    final response = await post(
-      '${Values.baseUrl}/auth/register',
-      '{"name":"$userName","email":"$email","password":"$password","password_confirmation":"$cPassword","terms":$terms}',
-      headers: {
-        if (cookies != null) 'Cookie': cookies,
-        ...headerCommon,
-        "X-XSRF-TOKEN": currentToken,
-        'Accept': 'application/json, text/plain, */*',
-        'Accept-Language': 'en-US,en;q=0.5',
-        'Accept-Encoding': 'gzip, deflate, br, zstd',
-        'Content-Type': 'application/json',
-        'Connection': 'keep-alive',
-        'Sec-Fetch-Dest': 'empty',
-        'Sec-Fetch-Mode': 'cors',
-        'Sec-Fetch-Site': 'same-site',
-        'TE': 'trailers'
+    final result = await _gql.execute(
+      r'''mutation Register($input: RegisterInput!) { register(input: $input) { id } }''',
+      variables: {
+        'input': {
+          'name': userName,
+          'email': email,
+          'password': password,
+          'passwordConfirmation': cPassword,
+          'terms': terms,
+        }
       },
     );
-
-    if (response.isOk) {
-      saveCookies(response);
-      log('Register Response: ${response.body}');
-      return ApiResponse(
-        status: true,
-        message: response.body?['message'] ?? response.statusText ?? "",
-        data: response.body,
-      );
-    } else {
-      log('Failed: ${response.bodyString} $currentToken ${extractCSRFFromCookies(cookies)}');
-      return ApiResponse(
-        status: false,
-        message: response.body?['message'] ?? response.statusText ?? "",
-        data: response.body,
-      );
-    }
+    return _toApiResponse(result, 'Registered successfully');
   }
 
   Future<ApiResponse> forgotPassword({
     required String email,
   }) async {
-    String? cookies = getStoredCookies();
-    final response = await post(
-      '${Values.baseUrl}/auth/forgot-password',
-      '{"email":"$email"}',
-      headers: {
-        if (cookies != null) 'Cookie': cookies,
-        ...headerCommon,
-        "X-XSRF-TOKEN": currentToken,
-        'Accept': 'application/json, text/plain, */*',
-        'Accept-Language': 'en-US,en;q=0.5',
-        'Accept-Encoding': 'gzip, deflate, br, zstd',
-        'Content-Type': 'application/json',
-        'Connection': 'keep-alive',
-        'Sec-Fetch-Dest': 'empty',
-        'Sec-Fetch-Mode': 'cors',
-        'Sec-Fetch-Site': 'same-site',
-        'TE': 'trailers'
-      },
+    final result = await _gql.execute(
+      r'''mutation ForgotPassword($email: String!) { forgotPassword(email: $email) }''',
+      variables: {'email': email},
     );
-
-    if (response.isOk) {
-      saveCookies(response);
-      log('Register Response: ${response.body}');
-      return ApiResponse(
-        status: true,
-        message: response.body?['message'] ?? response.statusText ?? "",
-        data: response.body,
-      );
-    } else {
-      log('Failed: ${response.bodyString} $currentToken ${extractCSRFFromCookies(cookies)}');
-      return ApiResponse(
-        status: false,
-        message: response.body?['message'] ?? response.statusText ?? "",
-        data: response.body,
-      );
-    }
+    return _toApiResponse(result, 'Password reset link sent to your email');
   }
 
   Future<ApiResponse> changePassword({
@@ -230,101 +79,60 @@ class UsersRepo extends GetConnect {
     required String password,
     required String passwordConfirmation,
   }) async {
-    String? cookies = getStoredCookies();
-    final response = await put(
-      '${Values.baseUrl}/auth/user/password',
-      '{"current_password":"$currentPassword","password":"$password","password_confirmation":"$passwordConfirmation"}',
-      headers: {
-        if (cookies != null) 'Cookie': cookies,
-        ...headerCommon,
-        "X-XSRF-TOKEN": currentToken
+    final result = await _gql.execute(
+      r'''mutation UpdatePassword($input: UpdatePasswordInput!) { updatePassword(input: $input) }''',
+      variables: {
+        'input': {
+          'currentPassword': currentPassword,
+          'newPassword': password,
+          'newPasswordConfirmation': passwordConfirmation,
+        }
       },
     );
+    return _toApiResponse(result, 'Password updated successfully');
+  }
 
-    if (response.isOk) {
-      saveCookies(response);
-      log('Change Password Response: ${response.body}');
-      return ApiResponse(
-        status: true,
-        message: response.body?['message'] ?? response.statusText ?? "",
-        data: response.body,
-      );
-    } else {
-      log('Failed: ${response.bodyString} $currentToken ${extractCSRFFromCookies(cookies)}');
-      return ApiResponse(
-        status: false,
-        message: response.body?['message'] ?? response.statusText ?? "",
-        data: response.body,
-      );
-    }
+  Future<ApiResponse> logoutUser() async {
+    final result = await _gql.execute('mutation Logout { logout }');
+    await _gql.clearCookies();
+    return _toApiResponse(result, 'Logged out successfully');
   }
 
   Future<ApiResponse> updateUserProfile({
     required String name,
     required String email,
   }) async {
-    String? cookies = getStoredCookies();
-    final response = await put(
-      '${Values.baseUrl}/auth/user/profile-information',
-      '{"name":"$name","email":"$email"}',
-      headers: {
-        if (cookies != null) 'Cookie': cookies,
-        ...headerCommon,
-        "X-XSRF-TOKEN": currentToken
+    final result = await _gql.execute(
+      r'''mutation UpdateUserInformation($input: UpdateUserInformationInput!) { updateUserInformation(input: $input) }''',
+      variables: {
+        'input': {'name': name, 'email': email}
       },
     );
-
-    if (response.isOk) {
-      saveCookies(response);
-      log('Update Profile Response: ${response.body}');
-      return ApiResponse(
-        status: true,
-        message: response.body?['message'] ?? response.statusText ?? "",
-        data: response.body,
-      );
-    } else {
-      log('Failed: ${response.bodyString} $currentToken ${extractCSRFFromCookies(cookies)}');
-      return ApiResponse(
-        status: false,
-        message: response.body?['message'] ?? response.statusText ?? "",
-        data: response.body,
-      );
-    }
+    return _toApiResponse(result, 'Profile updated successfully');
   }
 
   Future<ApiResponse> getUserDetails() async {
-    String? cookies = getStoredCookies();
-    final response = await get(
-      '${Values.baseUrl}/me',
-      headers: {
-        if (cookies != null) 'Cookie': cookies,
-        ...headerCommon,
-        "X-XSRF-TOKEN": currentToken
-      },
-    );
-
-    if (response.status.connectionError) {
-      log('No internet connection');
+    final result = await _gql.execute(
+        'query Me { me { id name email emailVerifiedAt roles { id name color priority default } } }');
+    if (result.networkError) {
       return ApiResponse(
         status: false,
         message: "No internet connection",
         data: false,
       );
-    } else if (response.isOk) {
-      saveCookies(response);
-      log('Fourth Response: ${response.body}');
+    }
+    final me = result.data?['me'];
+    if (result.ok && me != null) {
       return ApiResponse(
         status: true,
         message: "User is already logged in",
-        data: response.bodyString,
-      );
-    } else {
-      log('Failed: ${response.statusText} ${response.bodyString}');
-      return ApiResponse(
-        status: false,
-        message: "User is not logged in",
-        data: response.body,
+        data: jsonEncode({'user': me}),
       );
     }
+    return ApiResponse(
+      status: false,
+      message: "User is not logged in",
+      data: result.error,
+    );
   }
 }

@@ -26,7 +26,6 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_handleScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _controller.fetchTracks(widget.playlistArg.id);
     });
@@ -34,21 +33,8 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
 
   @override
   void dispose() {
-    _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
     super.dispose();
-  }
-
-  void _handleScroll() {
-    if (!_scrollController.hasClients) return;
-    if (!_controller.hasMoreTracks(widget.playlistArg.id)) return;
-    if (_controller.isLoadingMoreTracks(widget.playlistArg.id)) return;
-
-    final position = _scrollController.position;
-    if (position.maxScrollExtent <= 0) return;
-    if (position.pixels >= position.maxScrollExtent - 240) {
-      _controller.fetchMoreTracks(playlistId: widget.playlistArg.id);
-    }
   }
 
   @override
@@ -284,33 +270,6 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
                         }
 
                         if (index == tracks.length) {
-                          if (_
-                              .isLoadingMoreTracks(widget.playlistArg.id)) {
-                            return const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 16),
-                              child: Center(
-                                child: ProgressIndicatorButton(
-                                  radius: 18,
-                                ),
-                              ),
-                            );
-                          }
-
-                          if (_.hasMoreTracks(widget.playlistArg.id)) {
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 8,
-                              ),
-                              child: OutlinedButton(
-                                onPressed: () => _.fetchMoreTracks(
-                                  playlistId: widget.playlistArg.id,
-                                ),
-                                child: const Text('Load more'),
-                              ),
-                            );
-                          }
-
                           return const SizedBox.shrink();
                         }
 
