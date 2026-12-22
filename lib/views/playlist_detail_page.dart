@@ -1,8 +1,10 @@
+import 'package:anime_themes_player/controllers/dashboard_controller.dart';
 import 'package:anime_themes_player/controllers/playlists_controller.dart';
 import 'package:anime_themes_player/models/playlist_track.dart';
 import 'package:anime_themes_player/models/playlists_response.dart';
 import 'package:anime_themes_player/utilities/functions.dart';
 import 'package:anime_themes_player/utilities/values.dart';
+import 'package:anime_themes_player/widgets/player_current.dart';
 import 'package:anime_themes_player/widgets/progress_indicator_button.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -92,78 +94,85 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
               ),
             ),
             const SizedBox(height: 12),
-            InkWell(
-              onTap: _controller.isSyncingPlaylist(widget.playlistArg.id)
-                  ? null
-                  : () async {
-                      if (_controller
-                          .isSyncingPlaylist(widget.playlistArg.id)) {
-                        return;
-                      }
-                      await _controller.syncPlaylistTrackDetails(
-                        playlistId: widget.playlistArg.id,
-                        playlistName: widget.playlistArg.name,
-                      );
-                    },
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 108,
-                    height: 108,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .primary
-                              .withValues(alpha: 0.14),
-                          blurRadius: 26,
-                          offset: const Offset(0, 10),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 108,
+                  height: 108,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withValues(alpha: 0.14),
+                        blurRadius: 26,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: ClipOval(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        RandomGradientImage(seed: widget.playlistArg.id),
+                        Container(
+                          color: Colors.black.withValues(alpha: 0.18),
+                        ),
+                        Center(
+                          child: Obx(
+                            () => _controller
+                                    .isSyncingPlaylist(widget.playlistArg.id)
+                                ? const ProgressIndicatorButton(radius: 16)
+                                : Icon(
+                                    _controller.hasFailedPlaylistSync(
+                                            widget.playlistArg.id)
+                                        ? Icons.replay
+                                        : Icons.shuffle,
+                                    color:
+                                        Theme.of(context).colorScheme.onPrimary,
+                                    size: 42,
+                                  ),
+                          ),
+                        ),
+                        // Ripple lives inside the ClipOval so it is circular.
+                        Positioned.fill(
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: _controller
+                                      .isSyncingPlaylist(widget.playlistArg.id)
+                                  ? null
+                                  : () async {
+                                      if (_controller.isSyncingPlaylist(
+                                          widget.playlistArg.id)) {
+                                        return;
+                                      }
+                                      await _controller
+                                          .syncPlaylistTrackDetails(
+                                        playlistId: widget.playlistArg.id,
+                                        playlistName: widget.playlistArg.name,
+                                      );
+                                    },
+                            ),
+                          ),
                         ),
                       ],
                     ),
-                    child: ClipOval(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          RandomGradientImage(seed: widget.playlistArg.id),
-                          Container(
-                            color: Colors.black.withValues(alpha: 0.18),
-                          ),
-                          Center(
-                            child: Obx(
-                              () => _controller
-                                      .isSyncingPlaylist(widget.playlistArg.id)
-                                  ? const ProgressIndicatorButton(radius: 16)
-                                  : Icon(
-                                      _controller.hasFailedPlaylistSync(
-                                              widget.playlistArg.id)
-                                          ? Icons.replay
-                                          : Icons.shuffle,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onPrimary,
-                                      size: 42,
-                                    ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
-                  const SizedBox(height: 6),
-                  Obx(
-                    () => Text(
-                      _controller.hasFailedPlaylistSync(widget.playlistArg.id)
-                          ? 'Sync failed. Tap retry.'
-                          : _controller.playlistSyncProgress.value,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                ),
+                const SizedBox(height: 6),
+                Obx(
+                  () => Text(
+                    _controller.hasFailedPlaylistSync(widget.playlistArg.id)
+                        ? 'Sync failed. Tap retry.'
+                        : _controller.playlistSyncProgress.value,
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
             const SizedBox(height: 20),
             Padding(
@@ -209,9 +218,10 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
                       physics: const AlwaysScrollableScrollPhysics(),
                       controller: _scrollController,
                       padding: const EdgeInsets.only(bottom: 16),
-                      itemCount: status.isLoading || status.isEmpty || status.isError
-                          ? 1
-                          : tracks.length + 1,
+                      itemCount:
+                          status.isLoading || status.isEmpty || status.isError
+                              ? 1
+                              : tracks.length + 1,
                       separatorBuilder: (_, index) {
                         if (!hasContent || index >= tracks.length - 1) {
                           return const SizedBox(height: 12);
@@ -225,7 +235,9 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
                         );
                       },
                       itemBuilder: (context, index) {
-                        if (status.isLoading || status.isEmpty || status.isError) {
+                        if (status.isLoading ||
+                            status.isEmpty ||
+                            status.isError) {
                           if (status.isLoading) {
                             return const SizedBox(
                               height: 240,
@@ -240,7 +252,8 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
                               height: 240,
                               child: Center(
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 24),
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
@@ -274,10 +287,11 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
                         }
 
                         final track = tracks[index] as PlaylistTrack;
-                        final imageListAvailable = track.animethemeentry
-                            .animetheme.anime.images.isNotEmpty;
+                        final imageListAvailable = track
+                            .animethemeentry.animetheme.anime.images.isNotEmpty;
                         final String imageUrl = imageListAvailable
-                            ? track.animethemeentry.animetheme.anime.images.first.link
+                            ? track.animethemeentry.animetheme.anime.images
+                                .first.link
                             : "";
                         final themeId = track.animethemeentry.animetheme.id;
                         final isFavorite = _.isThemeFavorited(themeId);
@@ -344,7 +358,8 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
                               PopupMenuButton<String>(
                                 icon: Icon(
                                   Icons.more_vert,
-                                  color: Theme.of(context).colorScheme.onSurface,
+                                  color:
+                                      Theme.of(context).colorScheme.onSurface,
                                 ),
                                 onSelected: (value) {
                                   if (value == 'delete') {
@@ -372,6 +387,24 @@ class _PlaylistDetailsPageState extends State<PlaylistDetailsPage> {
                 ),
               ),
             ),
+            GetBuilder<DashboardController>(builder: (c) {
+              if (!c.playerLoaded || c.underPlayer == null) {
+                return const SizedBox.shrink();
+              }
+              // Reserve space only while a song is actually loaded.
+              return StreamBuilder<int?>(
+                  stream: c.underPlayer!.currentIndexStream,
+                  builder: (context, snapshot) {
+                    final index = snapshot.data;
+                    if (index == null || c.currentAudioSource(index) == null) {
+                      return const SizedBox.shrink();
+                    }
+                    return SizedBox(
+                        height: 100,
+                        child: PlayerCurrent(c.underPlayer!,
+                            stopPlayer: c.stopPlayer));
+                  });
+            }),
           ],
         ),
       ),

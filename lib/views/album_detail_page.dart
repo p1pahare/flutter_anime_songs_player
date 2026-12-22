@@ -10,8 +10,8 @@ import 'package:anime_themes_player/widgets/player_current.dart';
 import 'package:anime_themes_player/widgets/progress_indicator_button.dart';
 import 'package:anime_themes_player/widgets/see_more_less_widget.dart';
 import 'package:anime_themes_player/widgets/song_card_for_animethemes.dart';
-import 'package:flutter/material.dart' hide SearchController;
 import 'package:get/get.dart';
+import 'package:flutter/material.dart' hide SearchController;
 
 class AlbumDetailPage extends StatefulWidget {
   const AlbumDetailPage({

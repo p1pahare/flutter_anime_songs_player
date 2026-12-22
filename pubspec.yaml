@@ -13,16 +13,19 @@ dependencies:
   flutter_native_splash: ^2.1.6
   url_launcher: ^6.3.1
   just_audio: ^0.9.40
+  http: ^1.6.0
+  html: ^0.15.6
   just_audio_background: ^0.0.1-beta.13
   cached_network_image: ^3.3.0
   random_gradient_image: ^0.0.2
   #package_info_plus: ^10.1.0
   intl: ^0.20.2
   float_column: ^4.0.3
-  implicitly_animated_reorderable_list_2: ^0.6.0
+  animated_reorderable: ^2.10.4
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7
+  flutter_html: ^3.0.0
 
 
 dev_dependencies:

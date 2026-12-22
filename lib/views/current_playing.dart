@@ -1,15 +1,14 @@
-import 'dart:ui';
 import 'package:anime_themes_player/controllers/dashboard_controller.dart';
 import 'package:anime_themes_player/utilities/values.dart';
 import 'package:anime_themes_player/views/online_video_player.dart';
 import 'package:anime_themes_player/widgets/better_icon_button.dart';
+import 'package:anime_themes_player/widgets/lyrics_panel.dart';
 import 'package:anime_themes_player/widgets/player_buttons.dart';
+import 'package:animated_reorderable/animated_reorderable.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:flutter/material.dart' hide ReorderableList;
+import 'package:flutter/material.dart';
 
 import 'package:get/get.dart';
-import 'package:implicitly_animated_reorderable_list_2/implicitly_animated_reorderable_list_2.dart';
-import 'package:implicitly_animated_reorderable_list_2/transitions.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 import 'package:random_gradient_image/random_gradient_image.dart';
@@ -26,6 +25,8 @@ class _CurrentPlayingState extends State<CurrentPlaying> {
   double audioHeight = 0;
   bool showVideo = false;
   bool showSearchBar = false;
+  MediaItem? lyricsItem;
+  final GlobalKey<AnimatedReorderableState> _listKey = GlobalKey();
 
   @override
   void didChangeDependencies() {
@@ -61,7 +62,8 @@ class _CurrentPlayingState extends State<CurrentPlaying> {
                   return [
                     1,
                     if (_controller.trackName.text.isEmpty && !showSearchBar) 2,
-                    if (!showVideo) 3
+                    if (!showVideo) 3,
+                    4
                   ].map((int choice) {
                     return PopupMenuItem<int>(
                       value: choice,
@@ -73,6 +75,14 @@ class _CurrentPlayingState extends State<CurrentPlaying> {
             ],
           ),
           preferredSize: const Size.fromHeight(40)),
+      bottomNavigationBar: lyricsItem == null
+          ? null
+          : LyricsPanel(
+              key: ValueKey(lyricsItem!.id),
+              animeName: lyricsItem!.album ?? '',
+              themeName: lyricsItem!.title,
+              onClose: () => setState(() => lyricsItem = null),
+            ),
       body: GetBuilder<DashboardController>(
         init: DashboardController(),
         initState: (_) {},
@@ -146,53 +156,51 @@ class _CurrentPlayingState extends State<CurrentPlaying> {
                   ),
                 ),
               Expanded(
-                child: ImplicitlyAnimatedReorderableList<MediaItem>(
-                  items: _.mediaItems,
-                  areItemsTheSame: (oldItem, newItem) =>
-                      oldItem.id == newItem.id,
-                  onReorderFinished: (item, from, to, newItems) {
-                    // Remember to update the underlying data when the list has been
-                    // reordered.
-                    _.mediaItems.removeAt(from);
-                    _.mediaItems.insert(to, item);
-                  },
-                  itemBuilder: (context, itemAnimation, item, index) {
-                    // Each item must be wrapped in a Reorderable widget.
-                    return Reorderable(
-                      // Each item must have an unique key.
-                      key: ValueKey(item),
-                      // The animation of the Reorderable builder can be used to
-                      // change to appearance of the item between dragged and normal
-                      // state. For example to add elevation when the item is being dragged.
-                      // This is not to be confused with the animation of the itemBuilder.
-                      // Implicit animations (like AnimatedContainer) are sadly not yet supported.
-                      builder: (context, dragAnimation, inDrag) {
-                        final t = dragAnimation.value;
-                        final elevation = lerpDouble(0, 8, t);
-                        final color = Color.lerp(
-                            Colors.white, Colors.white.withOpacity(0.8), t);
-
-                        return SizeFadeTransition(
-                          sizeFraction: 0.7,
-                          curve: Curves.easeInOut,
-                          animation: itemAnimation,
-                          child: Material(
-                            key: Key(item.id),
-                            color: color,
-                            elevation: elevation ?? 1.0,
-                            type: MaterialType.transparency,
-                            child: MediaInfoFromMediaItem(
-                                mediaItem: item,
-                                index: index,
-                                showVideo: showVideo,
-                                dashboardController: _),
+                child: Builder(builder: (context) {
+                  final items = _.mediaItems;
+                  // Reordering a filtered (search) view would not map to the
+                  // real queue positions, so dragging is only allowed unfiltered.
+                  final canReorder = _.trackName.text.isEmpty;
+                  Widget buildItem(MediaItem item, int index) =>
+                      MediaInfoFromMediaItem(
+                          key: ValueKey(item.id),
+                          mediaItem: item,
+                          index: index,
+                          showVideo: showVideo,
+                          dashboardController: _);
+                  return AnimatedReorderable.list(
+                    key: _listKey,
+                    keyGetter: (index) => ValueKey(items[index].id),
+                    reorder: ReorderOptions(
+                      draggableGetter: (index) => canReorder,
+                      onReorder: (moves) {
+                        // Keep the local list in sync, then apply the same
+                        // order to the real player queue.
+                        moves.apply(items);
+                        _.reorderPlayerItems(
+                            items.map((item) => item.id).toList());
+                      },
+                    ),
+                    swipeToRemove: SwipeToRemoveOptions(
+                      onSwipeToRemove: (index) {
+                        final item = items.removeAt(index);
+                        _.removeThemeFromPlayerById(item.id);
+                        _listKey.currentState?.removeItem(
+                          index,
+                          (context, animation) => FadeTransition(
+                            opacity: animation,
+                            child: buildItem(item, index),
                           ),
                         );
                       },
-                    );
-                  },
-                  shrinkWrap: false,
-                ),
+                    ),
+                    listView: ListView.builder(
+                      itemCount: items.length,
+                      itemBuilder: (context, index) =>
+                          buildItem(items[index], index),
+                    ),
+                  );
+                }),
               ),
             ],
           );
@@ -261,9 +269,35 @@ class _CurrentPlayingState extends State<CurrentPlaying> {
             ),
           ],
         );
+      case 4:
+        return Row(
+          children: [
+            Container(
+              alignment: Alignment.centerLeft,
+              width: 35,
+              child: Icon(
+                Icons.lyrics_outlined,
+                color: Get.textTheme.bodyMedium!.color,
+                size: 20,
+              ),
+            ),
+            Text(
+              'Lyrics',
+              style: TextStyle(
+                  color: Get.textTheme.bodyMedium!.color, fontSize: 12),
+            ),
+          ],
+        );
       default:
         return const SizedBox.shrink();
     }
+  }
+
+  void _showLyrics(DashboardController controller) {
+    final index = controller.underPlayer?.currentIndex;
+    final source = index == null ? null : controller.currentAudioSource(index);
+    if (source == null) return;
+    setState(() => lyricsItem = source.sequence.first.tag as MediaItem);
   }
 
   void _onSelected(
@@ -295,6 +329,9 @@ class _CurrentPlayingState extends State<CurrentPlaying> {
           });
         }
         break;
+      case 4:
+        _showLyrics(dashboardController);
+        break;
       default:
         {}
     }
@@ -325,14 +362,12 @@ class MediaInfoFromMediaItem extends StatelessWidget {
             padding: const EdgeInsets.only(left: 8.0),
             child: ListTile(
               onTap: () {},
-              leading: Handle(
-                child: TrackArtwork(
-                  seed: mediaItem.id,
-                  imageUrl: artUrl,
-                  width: 60,
-                  height: 60,
-                  borderRadius: 6,
-                ),
+              leading: TrackArtwork(
+                seed: mediaItem.id,
+                imageUrl: artUrl,
+                width: 60,
+                height: 60,
+                borderRadius: 6,
               ),
               title: Text(mediaItem.title),
               subtitle: Text(mediaItem.album.toString()),
@@ -349,15 +384,6 @@ class MediaInfoFromMediaItem extends StatelessWidget {
                   }
                 },
               ),
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: BetterButton(
-              icon: Icons.cancel_rounded,
-              onPressed: () {
-                dashboardController.removeThemeFromPlayer(index);
-              },
             ),
           ),
         ],
@@ -497,7 +523,7 @@ class TrackArtwork extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(
-          color: Theme.of(context).colorScheme.primary.withOpacity(0.18),
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.18),
         ),
       ),
       child: ClipRRect(

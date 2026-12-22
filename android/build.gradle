@@ -21,6 +21,13 @@ subprojects {
 }
 
 subprojects {
+    // AGP 9.3 lint crashes (NoSuchMethodError in lint's Java doc parser) on plugin sources.
+    tasks.configureEach { t ->
+        if (t.name.startsWith("lintVital") || t.name.startsWith("lintAnalyze")) { t.enabled = false }
+    }
+}
+
+subprojects {
     project.evaluationDependsOn(':app')
 }
 

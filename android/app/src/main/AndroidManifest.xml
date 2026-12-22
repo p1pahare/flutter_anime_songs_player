@@ -26,7 +26,7 @@
         android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher">
         <activity
-            android:name="com.ryanheise.audioservice.AudioServiceActivity"
+            android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:theme="@style/LaunchTheme"
@@ -51,7 +51,8 @@
     <service 
     android:name="com.ryanheise.audioservice.AudioService" 
     android:exported="true"
-    android:foregroundServiceType="mediaPlayback">
+    android:foregroundServiceType="mediaPlayback"
+    android:stopWithTask="false">
       <intent-filter>
         <action android:name="android.media.browse.MediaBrowserService" />
       </intent-filter>

@@ -41,7 +41,8 @@ class SearchPage extends StatelessWidget {
                             SizedBox(
                               width: Get.size.width * 0.54,
                               child: DropdownButtonFormField<int>(
-                                  value: _.searchByValue,
+                                  key: ValueKey(_.searchByValue),
+                                  initialValue: _.searchByValue,
                                   icon: const Icon(Icons.keyboard_arrow_down),
                                   decoration:
                                       getOldTextFieldDecoration(context, ""),

@@ -34,27 +34,52 @@ query MyPlaylists {
     );
   }
 
-  /// Downloads the whole playlist in one request (Playlist.tracks has no paging).
-  Future<ApiResponse> getPlaylistData({required String playlistId}) async {
-    final result = await _gql.execute(
-      '''
-query PlaylistTracks(\$id: String!) {
-  playlist(id: \$id) { tracks(sort: [POSITION]) { $playlistTrackFields } }
-}''',
-      variables: {'id': playlistId},
-    );
-    if (!result.ok) return _fail(result);
-    final playlist = result.data!['playlist'];
-    if (playlist == null) {
-      return ApiResponse(status: false, message: 'Playlist not found');
+  /// Fetches every page of Playlist.tracks and returns the raw track nodes.
+  Future<ApiResponse> _fetchAllTracks(
+      String playlistId, String fields) async {
+    final nodes = <dynamic>[];
+    String? after;
+    while (true) {
+      final result = await _gql.execute(
+        '''
+query PlaylistTracks(\$id: String!, \$pagination: PaginationInput) {
+  playlist(id: \$id) {
+    tracks(sort: [POSITION], pagination: \$pagination) {
+      pageInfo { hasNextPage endCursor }
+      nodes { $fields }
     }
+  }
+}''',
+        variables: {
+          'id': playlistId,
+          'pagination': {'first': 100, if (after != null) 'after': after},
+        },
+      );
+      if (!result.ok) return _fail(result);
+      final playlist = result.data!['playlist'];
+      if (playlist == null) {
+        return ApiResponse(status: false, message: 'Playlist not found');
+      }
+      final tracks = playlist['tracks'];
+      nodes.addAll(tracks['nodes'] as List<dynamic>);
+      final pageInfo = tracks['pageInfo'];
+      if (pageInfo['hasNextPage'] != true || pageInfo['endCursor'] == null) {
+        return ApiResponse(status: true, message: '', data: nodes);
+      }
+      after = pageInfo['endCursor'] as String;
+    }
+  }
+
+  /// Downloads the whole playlist (all pages).
+  Future<ApiResponse> getPlaylistData({required String playlistId}) async {
+    final r = await _fetchAllTracks(playlistId, playlistTrackFields);
+    if (!r.status) return r;
     return ApiResponse(
       status: true,
       message: 'Tracks retrieved successfully',
       data: {
-        'tracks': (playlist['tracks'] as List<dynamic>)
-            .map(playlistTrackToLegacy)
-            .toList(),
+        'tracks':
+            (r.data as List<dynamic>).map(playlistTrackToLegacy).toList()
       },
     );
   }
@@ -77,21 +102,12 @@ query PlaylistTracks(\$id: String!) {
   }
 
   Future<ApiResponse> getPlaylistTrackIds(String playlistId) async {
-    final result = await _gql.execute(
-      r'''query PlaylistTrackIds($id: String!) { playlist(id: $id) { tracks(sort: [POSITION]) { id } } }''',
-      variables: {'id': playlistId},
-    );
-    if (!result.ok) return _fail(result);
-    final playlist = result.data!['playlist'];
-    if (playlist == null) {
-      return ApiResponse(status: false, message: 'Playlist not found');
-    }
+    final r = await _fetchAllTracks(playlistId, 'id');
+    if (!r.status) return r;
     return ApiResponse(
       status: true,
       message: '',
-      data: (playlist['tracks'] as List<dynamic>)
-          .map((t) => t['id'].toString())
-          .toList(),
+      data: (r.data as List<dynamic>).map((t) => t['id'].toString()).toList(),
     );
   }
 
@@ -100,11 +116,11 @@ query PlaylistTracks(\$id: String!) {
     required int videoId,
   }) async {
     final result = await _gql.execute(
-      r'''query TrackInPlaylist($id: String!, $videoId: Int!) { playlist(id: $id) { tracks(filter: {videoId: $videoId}) { id } } }''',
+      r'''query TrackInPlaylist($id: String!, $videoId: Int!) { playlist(id: $id) { tracks(filter: {videoId: $videoId}) { nodes { id } } } }''',
       variables: {'id': playlistId, 'videoId': videoId},
     );
     if (!result.ok) return _fail(result);
-    final tracks = result.data!['playlist']?['tracks'] as List<dynamic>?;
+    final tracks = result.data!['playlist']?['tracks']?['nodes'] as List<dynamic>?;
     return ApiResponse(
       status: true,
       message: '',

@@ -135,12 +135,16 @@ class UsersController extends GetxController {
           return isValidEmail(emailTec.text);
         } else if (field == Values.enterPassword) {
           if (isValidUsername(usernameTec.text) != null ||
-              isValidEmail(emailTec.text) != null) return null;
+              isValidEmail(emailTec.text) != null) {
+            return null;
+          }
           return isValidPassword(passwordTec.text);
         } else if (field == Values.reenterPassword) {
           if (isValidUsername(usernameTec.text) != null ||
               isValidEmail(emailTec.text) != null ||
-              isValidPassword(passwordTec.text) != null) return null;
+              isValidPassword(passwordTec.text) != null) {
+            return null;
+          }
           return isValidCPassword(passwordTec.text, confirmPassTec.text);
         } else if (field == Values.agree) {
           if (isValidUsername(usernameTec.text) != null ||

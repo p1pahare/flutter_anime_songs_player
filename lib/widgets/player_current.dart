@@ -10,7 +10,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 
 class PlayerCurrent extends StatelessWidget {
-  const PlayerCurrent(this._audioPlayer, {Key? key, @required this.stopPlayer})
+  const PlayerCurrent(this._audioPlayer, {Key? key, required this.stopPlayer})
       : super(key: key);
   final VoidCallback? stopPlayer;
   final AudioPlayer _audioPlayer;
@@ -65,7 +65,7 @@ class PlayerCurrent extends StatelessWidget {
                             child: Container(
                               color:
                                   (Get.isDarkMode ? Colors.black : Colors.white)
-                                      .withOpacity(0.75),
+                                      .withValues(alpha: 0.75),
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.end,
                                 crossAxisAlignment: CrossAxisAlignment.start,

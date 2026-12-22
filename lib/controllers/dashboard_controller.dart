@@ -115,7 +115,7 @@ class DashboardController extends GetxController {
       }
 
       final session = await AudioSession.instance;
-      await session.configure(const AudioSessionConfiguration.speech());
+      await session.configure(const AudioSessionConfiguration.music());
       // Listen to errors during playback.
       underPlayer?.playbackEventStream.listen((event) {},
           onError: (Object e, StackTrace stackTrace) {
@@ -159,6 +159,29 @@ class DashboardController extends GetxController {
     if (playerLoaded) {
       await _playlist.removeAt(index);
       update();
+    }
+  }
+
+  /// Removes a track from the queue by MediaItem id (safe while the list is
+  /// filtered by search, unlike a display index).
+  void removeThemeFromPlayerById(String id) {
+    if (!playerLoaded) return;
+    final index = _playlist.children.indexWhere(
+        (element) => (element.sequence.first.tag as MediaItem).id == id);
+    if (index < 0) return;
+    _playlist.removeAt(index); // children list shrinks synchronously
+    update();
+  }
+
+  /// Reorders the queue to match [orderedIds] (MediaItem ids, full queue).
+  Future<void> reorderPlayerItems(List<String> orderedIds) async {
+    if (!playerLoaded) return;
+    for (var target = 0; target < orderedIds.length; target++) {
+      final current = _playlist.children.indexWhere((element) =>
+          (element.sequence.first.tag as MediaItem).id == orderedIds[target]);
+      if (current >= 0 && current != target) {
+        await _playlist.move(current, target);
+      }
     }
   }
 
