@@ -263,11 +263,11 @@ class DashboardController extends GetxController {
   }
 
   Future<void> launchURL(String url) async {
-    if (await canLaunchUrl(Uri.parse(url))) {
-      await launchUrl(Uri.parse(url));
-    } else {
-      Get.snackbar("Error", "Could not launch $url");
-    }
+      try{
+        await launchUrl(Uri.parse(url));
+      } catch (e) {
+        Get.snackbar("Error", "Could not launch $url");
+      }
   }
 
   @override
