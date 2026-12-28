@@ -6,11 +6,11 @@ A mobile application to play explore , search , manage and play anime theme song
 
 Credits to Animethemes.moe and AnimeThemes community, Who has been maintaining Anime themes Database for a while now.
 
-Many thanks also goes to Themes.moe who have provided mp3 mirrors of songs.
+Many thanks also goes to Themes.moe, who have provided themes list for MAL and AniList Profiles.
 
 ## Open Source Project
 
-It is an opensource project I have developed Just for fun.
+It is an opensource project I have developed just folk it and modify as per your will.
 
 <p align="center">
   <img src="screenshots/File_00001.png" width="256" height="455">
@@ -34,6 +34,10 @@ It is an opensource project I have developed Just for fun.
 
 -> Search Themes from AnimeThemes.moe
 
+-> Login/Sign Up and manage AnimeThemes.moe profile
+
+-> Create delete and manage AnimeThemes Playlist
+
 -> Search MyAnimelist Profile from Themes.moe
 
 -> Search Anilist Profile from Themes.moe
@@ -44,24 +48,16 @@ It is an opensource project I have developed Just for fun.
 
 -> Add To queue
 
--> Can also in background
+-> Can also play in background
 
 -> Tested on Android/iOS/macOS
-
--> seeking the current theme
 
 -> playing whole playlist at once
 
 -> Currently Playing Screen
 
--> Export/Import Playlist backup as QR Code
+-> Play Videos (Can switch between Audio only and video)
 
--> Play Video (Can switch between Audio only and video)
+-> Lyrics of current theme. (Experimental)
 
--> Android Apk can be downloaded from [Here](https://app.box.com/s/6bu50l7xsp0go9u3rxjeruic2974qwuw)
-
-## Planned Features 
-
-~~-> Allowing versions of themes to be added queue and playlists~~
-
--> maintenance
+reachout to me on [reddit.com/](https://www.reddit.com/user/p_pahare/)
