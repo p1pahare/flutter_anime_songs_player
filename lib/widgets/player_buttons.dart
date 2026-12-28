@@ -16,19 +16,20 @@ class PlayerButtons extends StatelessWidget {
       children: [
         Expanded(
           child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            mainAxisSize: MainAxisSize.max,
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
               StreamBuilder<bool>(
                 stream: _audioPlayer.shuffleModeEnabledStream,
                 builder: (context, snapshot) {
-                  return _shuffleButton(context, snapshot.data ?? false);
+                  return _shuffleButton(context, snapshot.data ?? false,
+                      iconSize: 24.0);
                 },
               ),
               StreamBuilder<SequenceState?>(
                 stream: _audioPlayer.sequenceStateStream,
                 builder: (_, __) {
-                  return _previousButton();
+                  return _previousButton(iconSize: 24.0);
                 },
               ),
               if (!videoMode)
@@ -37,25 +38,23 @@ class PlayerButtons extends StatelessWidget {
                   builder: (_, snapshot) {
                     final playerState = snapshot.data;
                     if (playerState == null) {
-                      return const SizedBox(
-                        height: 0,
-                        width: 0,
-                      );
-                    } else {
-                      return _playPauseButton(playerState);
+                      return const SizedBox.shrink();
                     }
+                    return _playPauseButton(playerState, iconSize: 24.0);
                   },
                 ),
               StreamBuilder<SequenceState?>(
                 stream: _audioPlayer.sequenceStateStream,
                 builder: (_, __) {
-                  return _nextButton();
+                  return _nextButton(iconSize: 24.0);
                 },
               ),
               StreamBuilder<LoopMode>(
                 stream: _audioPlayer.loopModeStream,
                 builder: (context, snapshot) {
-                  return _repeatButton(context, snapshot.data ?? LoopMode.off);
+                  return _repeatButton(context,
+                      snapshot.data ?? LoopMode.off,
+                      iconSize: 24.0);
                 },
               ),
             ],
@@ -65,7 +64,7 @@ class PlayerButtons extends StatelessWidget {
     );
   }
 
-  Widget _playPauseButton(PlayerState playerState) {
+  Widget _playPauseButton(PlayerState playerState, {double iconSize = 28.0}) {
     final processingState = playerState.processingState;
     if (processingState == ProcessingState.loading ||
         processingState == ProcessingState.buffering) {
@@ -80,33 +79,42 @@ class PlayerButtons extends StatelessWidget {
     } else if (_audioPlayer.playing != true) {
       return IconButton(
         icon: const Icon(Icons.play_arrow),
-        iconSize: 28.0,
+        iconSize: iconSize,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 42, height: 42),
         onPressed: _audioPlayer.play,
       );
     } else if (processingState != ProcessingState.completed) {
       return IconButton(
         icon: const Icon(Icons.pause),
-        iconSize: 28.0,
+        iconSize: iconSize,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 42, height: 42),
         onPressed: _audioPlayer.pause,
       );
     } else {
       return IconButton(
         icon: const Icon(Icons.replay),
-        iconSize: 28.0,
+        iconSize: iconSize,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 42, height: 42),
         onPressed: () => _audioPlayer.seek(Duration.zero,
             index: _audioPlayer.effectiveIndices?.first),
       );
     }
   }
 
-  Widget _shuffleButton(BuildContext context, bool isEnabled) {
+  Widget _shuffleButton(BuildContext context, bool isEnabled,
+      {double iconSize = 28.0}) {
     return IconButton(
       icon: isEnabled
           ? const Icon(
               Icons.shuffle_on_rounded,
             )
           : const Icon(Icons.shuffle_rounded),
-          
+      iconSize: iconSize,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 42, height: 42),
       onPressed: () async {
         final enable = !isEnabled;
         if (enable) {
@@ -117,9 +125,12 @@ class PlayerButtons extends StatelessWidget {
     );
   }
 
-  Widget _previousButton() {
+  Widget _previousButton({double iconSize = 28.0}) {
     return IconButton(
       icon: const Icon(Icons.skip_previous),
+      iconSize: iconSize,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 42, height: 42),
       onPressed: () async {
         if (_audioPlayer.hasPrevious) {
           if (videoMode) {
@@ -143,9 +154,12 @@ class PlayerButtons extends StatelessWidget {
     );
   }
 
-  Widget _nextButton() {
+  Widget _nextButton({double iconSize = 28.0}) {
     return IconButton(
       icon: const Icon(Icons.skip_next),
+      iconSize: iconSize,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 42, height: 42),
       onPressed: () async {
         if (_audioPlayer.hasNext) {
           if (videoMode) {
@@ -169,7 +183,8 @@ class PlayerButtons extends StatelessWidget {
     );
   }
 
-  Widget _repeatButton(BuildContext context, LoopMode loopMode) {
+  Widget _repeatButton(BuildContext context, LoopMode loopMode,
+      {double iconSize = 28.0}) {
     final icons = [
       const Icon(
         Icons.repeat_rounded,
@@ -187,6 +202,9 @@ class PlayerButtons extends StatelessWidget {
     final index = cycleModes.indexOf(loopMode);
     return IconButton(
       icon: icons[index],
+      iconSize: iconSize,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 42, height: 42),
       onPressed: () {
         _audioPlayer.setLoopMode(
             cycleModes[(cycleModes.indexOf(loopMode) + 1) % cycleModes.length]);

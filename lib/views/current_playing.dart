@@ -30,7 +30,8 @@ class _CurrentPlayingState extends State<CurrentPlaying> {
 
   @override
   void didChangeDependencies() {
-    audioHeight = context.height * 0.28;
+    audioHeight = context.height * (showVideo ? 0.42 : 0.28)
+;
     super.didChangeDependencies();
   }
 
@@ -349,45 +350,100 @@ class MediaInfoFromMediaItem extends StatelessWidget {
   final int index;
   final DashboardController dashboardController;
   final bool showVideo;
+
   @override
   Widget build(BuildContext context) {
     final artUrl = mediaItem.artUri?.toString();
-    return Material(
-      key: ValueKey(mediaItem.id),
-      type: MaterialType.transparency,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(left: 8.0),
-            child: ListTile(
-              onTap: () {},
-              leading: TrackArtwork(
-                seed: mediaItem.id,
-                imageUrl: artUrl,
-                width: 60,
-                height: 60,
-                borderRadius: 6,
+    final player = dashboardController.underPlayer;
+
+    return StreamBuilder<int?>(
+      stream: player?.currentIndexStream,
+      builder: (context, indexSnapshot) {
+        final queueIndex = dashboardController.getIndexFromAlbumId(mediaItem.id);
+        final isActive = indexSnapshot.data == queueIndex;
+
+        return StreamBuilder<PlayerState>(
+          stream: player?.playerStateStream,
+          builder: (context, playerSnapshot) {
+            final isPlaying = isActive &&
+                (playerSnapshot.data?.playing ?? false);
+
+            return Container(
+              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: isActive
+                    ? const Color(0xff1ED760).withOpacity( 0.10)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(10),
+                border: isActive
+                    ? Border.all(
+                        color: const Color(0xff1ED760).withOpacity( 0.22),
+                        width: 1,
+                      )
+                    : null,
               ),
-              title: Text(mediaItem.title),
-              subtitle: Text(mediaItem.album.toString()),
-              trailing: BetterButton(
-                icon: Icons.play_circle_rounded,
-                onPressed: () async {
-                  dashboardController.playFromPlayer(mediaItem.id);
-                  if (showVideo) {
-                    Get.find<GlobalKey<OnlineVideoPlayerState>>()
-                        .currentState
-                        ?.setDataSource(
-                            index: dashboardController
-                                .getIndexFromAlbumId(mediaItem.id));
-                  }
-                },
+              child: Material(
+                key: ValueKey(mediaItem.id),
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(10),
+                child: ListTile(
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  onTap: () async {
+                    await dashboardController.playFromPlayer(mediaItem.id);
+                  },
+                  leading: TrackArtwork(
+                    seed: mediaItem.id,
+                    imageUrl: artUrl,
+                    width: 60,
+                    height: 60,
+                    borderRadius: 6,
+                  ),
+                  title: Text(
+                    mediaItem.title,
+                    style: TextStyle(
+                      color: isActive ?  Get.theme.primaryColor : null,
+                      fontWeight: isActive ? FontWeight.w600 : null,
+                    ),
+                  ),
+                  subtitle: Text(mediaItem.album?.toString() ?? ''),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isActive)
+                        PlayingEqualizer(
+                          isPlaying: isPlaying,
+                          color:  Get.theme.primaryColor ,
+                        ),
+                      const SizedBox(width: 8),
+                      BetterButton(
+                        icon: isActive
+                            ? (isPlaying
+                                ? Icons.pause_circle_rounded
+                                : Icons.play_circle_rounded)
+                            : Icons.play_circle_rounded,
+                        onPressed: () async {
+                          if (isActive && isPlaying) {
+                            await player?.pause();
+                          } else {
+                            await dashboardController.playFromPlayer(mediaItem.id);
+                            await player?.play();
+                            if (showVideo) {
+                              Get.find<GlobalKey<OnlineVideoPlayerState>>()
+                                  .currentState
+                                  ?.setDataSource(index: queueIndex);
+                            }
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ),
-        ],
-      ),
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -474,12 +530,16 @@ class MediaInfo extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (!noThumb)
-                    TrackArtwork(
-                      seed: mediaItem.id,
-                      imageUrl: artUrl,
-                      width: context.width * 0.38,
+                    SizedBox(
+                      width: (context.width * 0.36).clamp(120.0, 220.0),
                       height: context.height * 0.28,
-                      borderRadius: 6,
+                      child: TrackArtwork(
+                        seed: mediaItem.id,
+                        imageUrl: artUrl,
+                        width: (context.width * 0.36).clamp(120.0, 220.0),
+                        height: context.height * 0.28,
+                        borderRadius: 6,
+                      ),
                     ),
                   Expanded(
                       child: Padding(
@@ -523,7 +583,7 @@ class TrackArtwork extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(
-          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.18),
+          color: Theme.of(context).colorScheme.primary.withOpacity( 0.18),
         ),
       ),
       child: ClipRRect(
@@ -627,5 +687,129 @@ class SearchBar extends StatelessWidget {
             )),
       ),
     );
+  }
+}
+
+class PlayingEqualizer extends StatefulWidget {
+  const PlayingEqualizer({
+    super.key,
+    required this.isPlaying,
+    required this.color,
+  });
+
+  final bool isPlaying;
+  final Color color;
+
+  @override
+  State<PlayingEqualizer> createState() => _PlayingEqualizerState();
+}
+
+class _PlayingEqualizerState extends State<PlayingEqualizer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+    if (widget.isPlaying) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant PlayingEqualizer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isPlaying && !_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    } else if (!widget.isPlaying && _controller.isAnimating) {
+      _controller.stop();
+      _controller.value = 0.0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 28,
+      height: 24,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          final value = widget.isPlaying ? _controller.value : 0.0;
+          final heights = [
+            8 + (value * 8),
+            18 - (value * 7),
+            11 + ((1 - value) * 9),
+            20 - (value * 8),
+          ];
+
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: List.generate(heights.length, (index) {
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 80),
+                width: 3,
+                height: heights[index],
+                decoration: BoxDecoration(
+                  color: widget.color,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              );
+            }),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class EqualizerPainter extends CustomPainter {
+  EqualizerPainter({
+    required this.color,
+    required this.isPlaying,
+    this.strokeWidth = 4.0,
+  });
+
+  final Color color;
+  final bool isPlaying;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (!isPlaying) return;
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+
+    final barWidth = size.width / 5;
+    final maxHeight = size.height;
+
+    for (int i = 0; i < 5; i++) {
+      final x = i * barWidth;
+      final height = (i + 1) * 4;
+
+      canvas.drawRect(
+        Rect.fromLTWH(x, maxHeight - height, barWidth - 2, height.toDouble()),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) {
+    return true;
   }
 }
