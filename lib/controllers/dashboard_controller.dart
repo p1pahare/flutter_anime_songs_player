@@ -1,8 +1,9 @@
 import 'dart:developer';
 import 'package:anime_themes_player/controllers/users_controller.dart';
-import 'package:anime_themes_player/models/audio_entry.dart';
 import 'package:anime_themes_player/models/login_models.dart';
+import 'package:anime_themes_player/models/playlist_songs_response.dart';
 import 'package:anime_themes_player/repositories/users_repo.dart';
+import 'package:anime_themes_player/utilities/functions.dart';
 import 'package:anime_themes_player/utilities/values.dart';
 import 'package:anime_themes_player/views/online_video_player.dart';
 import 'package:audio_session/audio_session.dart';
@@ -40,9 +41,19 @@ class DashboardController extends GetxController {
                   false)))
       .toList();
   final GlobalKey<OnlineVideoPlayerState> videoPlayerKey = GlobalKey();
+
+  bool? _systemDarkMode() {
+    try {
+      return WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+          Brightness.dark;
+    } catch (_) {
+      return null;
+    }
+  }
+
   initialize() {
     box = GetStorage();
-    darkMode = box.read<bool>('dark_mode') ?? false;
+    darkMode = _systemDarkMode() ?? true;
     selectedIndex.value = box.read<int>('selected_index') ?? 0;
     changeDarkMode(darkMode);
     initializedWidgets = true;
@@ -66,28 +77,28 @@ class DashboardController extends GetxController {
     update();
   }
 
-  Future<void> init(List<AudioEntry> audioEntries,
+  Future<void> init(List<PlaylistSongTrack> playlistSongs,
       {bool addToQueueOnly = false}) async {
     try {
-      for (final AudioEntry audioEntry in audioEntries) {
+      for (final PlaylistSongTrack playlistSong in playlistSongs) {
         final int isPresent = _playlist.children.lastIndexWhere((audiosoiurce) {
           final MediaItem mediaItem =
               audiosoiurce.sequence.first.tag as MediaItem;
-          return mediaItem.id == audioEntry.id.toString();
+          return mediaItem.id == playlistSong.id;
         });
         log("${_playlist.length} is current playlist length");
-        if (isPresent == -1 && audioEntry.audioUrl != null) {
-          _playlist.add(AudioSource.uri(
-            Uri.parse(audioEntry.audioUrl!),
+        if (isPresent == -1 && playlistSong.audioUrl.isNotEmpty) {
+          await _playlist.add(AudioSource.uri(
+            Uri.parse(playlistSong.audioUrl),
             tag: MediaItem(
-                id: audioEntry.id,
-                album: audioEntry.album,
-                artist: audioEntry.artist,
-                title: audioEntry.title,
-                artUri: audioEntry.art,
+                id: playlistSong.id,
+                album: playlistSong.album,
+                artist: playlistSong.artist,
+                title: playlistSong.displayTitle,
+                artUri: playlistSong.artUri,
                 extras: {
-                  Values.audio: audioEntry.audioUrl,
-                  Values.video: audioEntry.videoUrl,
+                  Values.audio: playlistSong.audioUrl,
+                  Values.video: playlistSong.videoUrl,
                 }),
           ));
         }
@@ -96,8 +107,6 @@ class DashboardController extends GetxController {
       if (!playerLoaded) {
         underPlayer = AudioPlayer();
       } else {
-        // await underPlayer?.stop();
-
         if (!addToQueueOnly) {
           await underPlayer?.seek(Duration.zero, index: _playlist.length - 1);
           await underPlayer?.play();
@@ -106,7 +115,7 @@ class DashboardController extends GetxController {
       }
 
       final session = await AudioSession.instance;
-      await session.configure(const AudioSessionConfiguration.speech());
+      await session.configure(const AudioSessionConfiguration.music());
       // Listen to errors during playback.
       underPlayer?.playbackEventStream.listen((event) {},
           onError: (Object e, StackTrace stackTrace) {
@@ -153,6 +162,29 @@ class DashboardController extends GetxController {
     }
   }
 
+  /// Removes a track from the queue by MediaItem id (safe while the list is
+  /// filtered by search, unlike a display index).
+  void removeThemeFromPlayerById(String id) {
+    if (!playerLoaded) return;
+    final index = _playlist.children.indexWhere(
+        (element) => (element.sequence.first.tag as MediaItem).id == id);
+    if (index < 0) return;
+    _playlist.removeAt(index); // children list shrinks synchronously
+    update();
+  }
+
+  /// Reorders the queue to match [orderedIds] (MediaItem ids, full queue).
+  Future<void> reorderPlayerItems(List<String> orderedIds) async {
+    if (!playerLoaded) return;
+    for (var target = 0; target < orderedIds.length; target++) {
+      final current = _playlist.children.indexWhere((element) =>
+          (element.sequence.first.tag as MediaItem).id == orderedIds[target]);
+      if (current >= 0 && current != target) {
+        await _playlist.move(current, target);
+      }
+    }
+  }
+
   Future playFromPlayer(String albumId) async {
     if (playerLoaded) {
       try {
@@ -191,25 +223,39 @@ class DashboardController extends GetxController {
     playlistController.mode.value = LoginMode.loading;
     playlistController.update();
     final isLogin = await usersRepo.getUserDetails();
-    if (isLogin.data == false ) {
-      playlistController.mode.value = LoginMode.failed;
-
-    } else if (isLogin.status) {
+    if (isLogin.status) {
       me = meFromJson(isLogin.data);
       currentTitle.value = me?.user.name ?? Values.title;
       currentImage.value = usersRepo.gravatarUrlFromEmail(me?.user.email);
       playlistController.mode.value = LoginMode.loggedIn;
     } else {
-      playlistController.mode.value = LoginMode.login;
-      me = null;
-      currentTitle.value = "";
-      currentImage.value = "";
+      final savedEmail = box.read<String>('SAVED_LOGIN_EMAIL');
+      final savedPassword = box.read<String>('SAVED_LOGIN_PASSWORD');
+      if (savedEmail != null && savedPassword != null) {
+        final usersController = Get.find<UsersController>();
+        final autoLoggedIn = await usersController.loginWithSavedCredentials();
+        if (autoLoggedIn) {
+          playlistController.update();
+          update();
+          return;
+        }
+      }
+      if (isLogin.data == false) {
+        showMessage(Values.noInternetMessage);
+        playlistController.mode.value = LoginMode.failed;
+      } else {
+        playlistController.mode.value = LoginMode.login;
+        me = null;
+        currentTitle.value = "";
+        currentImage.value = "";
+      }
     }
     playlistController.update();
     update();
   }
 
-  Future<String> getVersionInfo() async { return "V1.0.0 (Build 1)";
+  Future<String> getVersionInfo() async {
+    return "V1.0.0 (Build 1)";
     // PackageInfo packageInfo = await PackageInfo.fromPlatform();
     // String version = packageInfo.version;
     // String buildNumber = packageInfo.buildNumber;
@@ -217,11 +263,11 @@ class DashboardController extends GetxController {
   }
 
   Future<void> launchURL(String url) async {
-    if (await canLaunchUrl(Uri.parse(url))) {
-      await launchUrl(Uri.parse(url));
-    } else {
-      Get.snackbar("Error", "Could not launch $url");
-    }
+      try{
+        await launchUrl(Uri.parse(url));
+      } catch (e) {
+        Get.snackbar("Error", "Could not launch $url");
+      }
   }
 
   @override

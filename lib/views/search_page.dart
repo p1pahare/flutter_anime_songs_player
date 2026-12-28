@@ -1,6 +1,5 @@
 import 'dart:developer';
 
-import 'package:anime_themes_player/controllers/users_controller.dart';
 import 'package:anime_themes_player/controllers/search_controller.dart' as sc;
 import 'package:anime_themes_player/models/anime.dart';
 import 'package:anime_themes_player/models/animethemes.dart';
@@ -42,7 +41,8 @@ class SearchPage extends StatelessWidget {
                             SizedBox(
                               width: Get.size.width * 0.54,
                               child: DropdownButtonFormField<int>(
-                                  value: _.searchByValue,
+                                  key: ValueKey(_.searchByValue),
+                                  initialValue: _.searchByValue,
                                   icon: const Icon(Icons.keyboard_arrow_down),
                                   decoration:
                                       getOldTextFieldDecoration(context, ""),
@@ -63,8 +63,7 @@ class SearchPage extends StatelessWidget {
                           child: TextField(
                             controller: _.search,
                             onSubmitted: (str) {
-                              Get.find<UsersController>().doLogout();
-                              // _.onSearch();
+                              _.onSearch();
                             },
                             onChanged: (s) {
                               _.update();

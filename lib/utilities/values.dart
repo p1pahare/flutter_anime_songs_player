@@ -1,14 +1,15 @@
 
 
-import 'package:anime_themes_player/widgets/round_slider_track_shape.dart';
 
 import 'package:flutter/material.dart';
 
+
 class Values {
-  static const baseUrl = "https://api.animethemes.moe";
+  static const graphqlUrl = "https://rs.animethemes.moe/graphql";
   static const videoUrl = "https://v.animethemes.moe";
   static const audioUrl = "https://a.animethemes.moe";
   static const siteUrl = "https://animethemes.moe";
+  static const lyricsBaseUrl = "https://www.animesonglyrics.com";
   static const faqsUrl = "https://animethemes.moe/about/faq";
   static const privacyUrl = "https://animethemes.moe/about/privacy-policy";
   static const tncUrl = "https://animethemes.moe/about/terms-of-service";
@@ -69,7 +70,7 @@ class Values {
   static const playAll = 'Play All';
   static const audio = 'audio';
   static const video = 'video';
-  static const noResults = 'No resulting data found';
+  static const noResults = 'Your list is empty. Please add some themes to your playlist.';
   static const currentlyPlaying = 'Currently Playing';
   static const fontFamilyName = 'ptsans';
   static const searchHere = 'Search Here ...';
@@ -112,7 +113,6 @@ class Values {
           overlayShape: SliderComponentShape.noOverlay,
           trackHeight: 10,
           thumbColor: Colors.white,
-          thumbShape: const SliderThumbShape(),
           activeTrackColor: Colors.white),
       scaffoldBackgroundColor: const Color(0xff15131d),
       unselectedWidgetColor: const Color.fromARGB(155, 214, 143, 63),
@@ -160,7 +160,6 @@ class Values {
                 const Color.fromARGB(255, 214, 143, 63)))),
     sliderTheme: SliderThemeData(
         trackHeight: 10,
-        thumbShape: const SliderThumbShape(),
         overlayShape: SliderComponentShape.noOverlay,
         thumbColor: Colors.black,
         activeTrackColor: Colors.black),
