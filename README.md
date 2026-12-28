@@ -22,8 +22,6 @@ It is an opensource project I have developed just folk it and modify as per your
     <img src="screenshots/File_00007.png" width="256" height="455">
   <img src="screenshots/File_00008.png" width="256" height="455">
   <img src="screenshots/File_00009.png" width="256" height="455">
-    <img src="screenshots/File_00010.png" width="256" height="455">
-  <img src="screenshots/File_00011.png" width="256" height="455">
 </p>
 
 
