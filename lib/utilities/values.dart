@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 
 class Values {
-  static const graphqlUrl = "https://rs.animethemes.moe/graphql";
+  static const graphqlUrl = "https://graphql.animethemes.moe";
   static const videoUrl = "https://v.animethemes.moe";
   static const audioUrl = "https://a.animethemes.moe";
   static const siteUrl = "https://animethemes.moe";

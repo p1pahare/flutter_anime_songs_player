@@ -360,13 +360,14 @@ class MediaInfoFromMediaItem extends StatelessWidget {
       stream: player?.currentIndexStream,
       builder: (context, indexSnapshot) {
         final queueIndex = dashboardController.getIndexFromAlbumId(mediaItem.id);
-        final isActive = indexSnapshot.data == queueIndex;
+        final isActive =
+            (indexSnapshot.data ?? player?.currentIndex) == queueIndex;
 
         return StreamBuilder<PlayerState>(
           stream: player?.playerStateStream,
           builder: (context, playerSnapshot) {
             final isPlaying = isActive &&
-                (playerSnapshot.data?.playing ?? false);
+                (playerSnapshot.data?.playing ?? player?.playing ?? false);
 
             return Container(
               margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
